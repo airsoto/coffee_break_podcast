@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:provider/provider.dart';
 import 'src/app_state.dart';
 import 'src/audio_controller.dart';
@@ -7,6 +8,12 @@ import 'src/screens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.airsoto.coffeebreak.audio',
+    androidNotificationChannelName: 'Reproducción de Coffee Break',
+    androidNotificationOngoing: true,
+    androidStopForegroundOnPause: false,
+  );
   final state = AppState();
   await state.initialize();
   runApp(CoffeeBreakApp(state: state));

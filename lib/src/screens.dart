@@ -39,6 +39,7 @@ class _EpisodesScreenState extends State<EpisodesScreen> {
         expandedHeight: 168,
         title: const Text('Coffee Break'),
         actions: [
+          IconButton(tooltip: 'Reproducir temas al azar', icon: const Icon(Icons.shuffle), onPressed: () => _playRandomTopics(context)),
           IconButton(tooltip: gridView ? 'Ver como lista' : 'Ver en 3 columnas', icon: Icon(gridView ? Icons.view_list : Icons.grid_view), onPressed: () => setState(() => gridView = !gridView)),
           IconButton(tooltip: 'Información del podcast', icon: const Icon(Icons.info_outline), onPressed: () => _showPodcastInfo(context, state)),
         ],
@@ -72,39 +73,54 @@ class _SearchPartHit {
 
 class SearchScreen extends StatefulWidget { const SearchScreen({super.key}); @override State<SearchScreen> createState() => _SearchScreenState(); }
 class _SearchScreenState extends State<SearchScreen> {
-  String query = '', participant = 'Todos', topic = 'Todos'; int year = 0;
+  String query = '', participant = 'Todos'; int year = 0; bool gridView = false;
   @override Widget build(BuildContext context) {
     final all = context.watch<AppState>().episodes;
     final years = all.map((e) => e.year).where((e) => e > 0).toSet().toList()..sort((a,b) => b.compareTo(a));
     final participants = all.expand((e) => e.participants).toSet().toList()..sort();
-    final topics = all.expand((e) => e.topics.map((t) => t.title)).toSet().toList()..sort();
-    final q = query.trim().toLowerCase();
+    final q = _searchText(query);
     final filteredEpisodes = all.where((e) => (year == 0 || e.year == year) && (participant == 'Todos' || e.participants.contains(participant)));
+    final searchActive = q.isNotEmpty || year != 0 || participant != 'Todos';
     final results = <_SearchPartHit>[
-      if (q.isNotEmpty || topic != 'Todos')
+      if (searchActive)
         for (final episode in filteredEpisodes)
           for (final item in episode.topics)
-            if ((q.isEmpty || item.title.toLowerCase().contains(q)) && (topic == 'Todos' || item.title == topic)) _SearchPartHit(episode, item),
+            if (q.isEmpty || _searchText(item.title).contains(q)) _SearchPartHit(episode, item),
     ];
     return Column(children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: SearchBar(hintText: 'Título, tema, participante o texto…', leading: const Icon(Icons.search), onChanged: (v) => setState(() => query = v))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: SearchBar(hintText: 'Buscar una sección o tema…', leading: const Icon(Icons.search), onChanged: (v) => setState(() => query = v))),
       SizedBox(height: 52, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
         FilterMenu(label: year == 0 ? 'Año' : '$year', values: ['Todos', ...years.map((e) => '$e')], onSelected: (v) => setState(() => year = int.tryParse(v) ?? 0)),
         FilterMenu(label: participant == 'Todos' ? 'Participante' : participant, values: ['Todos', ...participants], onSelected: (v) => setState(() => participant = v)),
-        FilterMenu(label: topic == 'Todos' ? 'Tema' : topic, values: ['Todos', ...topics], onSelected: (v) => setState(() => topic = v)),
       ])),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [Expanded(child: Text('${results.length} partes')), if (results.isNotEmpty) TextButton.icon(onPressed: () => _createSearchPlaylist(context, context.read<AppState>(), results, q), icon: const Icon(Icons.playlist_add), label: const Text('Crear lista'))])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+        Expanded(child: Text('${results.length} secciones')),
+        IconButton(tooltip: 'Temas al azar', onPressed: () => _playRandomTopics(context), icon: const Icon(Icons.shuffle)),
+        IconButton(tooltip: gridView ? 'Ver como lista' : 'Ver en columnas', onPressed: () => setState(() => gridView = !gridView), icon: Icon(gridView ? Icons.view_list : Icons.grid_view)),
+        if (results.isNotEmpty) IconButton(tooltip: 'Crear lista con los resultados', onPressed: () => _createSearchPlaylist(context, context.read<AppState>(), results, query.trim()), icon: const Icon(Icons.playlist_add)),
+      ])),
       Expanded(child: results.isEmpty
-        ? Center(child: Text(q.isEmpty && topic == 'Todos' ? 'Escribe un término para buscar partes.' : 'No se encontraron partes coincidentes.'))
-        : GridView.builder(
-            padding: const EdgeInsets.all(8),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, crossAxisSpacing: 5, mainAxisSpacing: 5, childAspectRatio: .58),
-            itemCount: results.length,
-            itemBuilder: (_, i) => _SearchPartCard(hit: results[i]),
-          )),
+        ? Center(child: Text(searchActive ? 'No se encontraron secciones coincidentes.' : 'Escribe un término o selecciona un filtro.'))
+        : gridView
+          ? GridView.builder(
+              padding: const EdgeInsets.all(8),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 190, crossAxisSpacing: 7, mainAxisSpacing: 7, childAspectRatio: .72),
+              itemCount: results.length,
+              itemBuilder: (_, i) => _SearchPartCard(hit: results[i]),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+              itemCount: results.length,
+              itemBuilder: (_, i) => _SearchPartListTile(hit: results[i]),
+            )),
     ]);
   }
 }
+
+String _searchText(String value) => value.toLowerCase()
+  .replaceAll(RegExp('[áàäâ]'), 'a').replaceAll(RegExp('[éèëê]'), 'e')
+  .replaceAll(RegExp('[íìïî]'), 'i').replaceAll(RegExp('[óòöô]'), 'o')
+  .replaceAll(RegExp('[úùüû]'), 'u').replaceAll('ñ', 'n');
 
 class FilterMenu extends StatelessWidget { const FilterMenu({super.key, required this.label, required this.values, required this.onSelected}); final String label; final List<String> values; final ValueChanged<String> onSelected;
   @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(right: 8), child: MenuAnchor(builder: (_, c, __) => ActionChip(label: Text(label, overflow: TextOverflow.ellipsis), onPressed: c.open), menuChildren: values.map((v) => MenuItemButton(onPressed: () => onSelected(v), child: SizedBox(width: 210, child: Text(v, overflow: TextOverflow.ellipsis)))).toList()));
@@ -132,7 +148,7 @@ class _SearchPartCard extends StatelessWidget {
     final topic = hit.topic;
     const compact = BoxConstraints.tightFor(width: 27, height: 32);
     return Card(clipBehavior: Clip.antiAlias, child: InkWell(
-      onTap: () => context.read<AudioController>().play(episode, atSeconds: topic.seconds),
+      onTap: () => context.read<AudioController>().playTopic(episode, topic),
       child: Padding(padding: const EdgeInsets.all(5), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(aspectRatio: 1.12, child: ClipRRect(borderRadius: BorderRadius.circular(6), child: episode.imageUrl.isEmpty ? const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts)) : Image.network(episode.imageUrl, fit: BoxFit.cover, errorBuilder: (_,__,___) => const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts))))),
         const SizedBox(height: 4),
@@ -140,11 +156,40 @@ class _SearchPartCard extends StatelessWidget {
         const Spacer(),
         Text('Ep. ${episode.number}${episode.part} · ${clock(topic.seconds)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(constraints: compact, padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Reproducir parte', icon: const Icon(Icons.play_circle_fill), onPressed: () => context.read<AudioController>().play(episode, atSeconds: topic.seconds)),
+          IconButton(constraints: compact, padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Reproducir sección', icon: const Icon(Icons.play_circle_fill), onPressed: () => context.read<AudioController>().playTopic(episode, topic)),
           IconButton(constraints: compact, padding: EdgeInsets.zero, iconSize: 18, tooltip: 'Favorito', icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border), onPressed: () => state.toggleFavorite(episode.id)),
-          IconButton(constraints: compact, padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Añadir parte a lista', icon: const Icon(Icons.playlist_add), onPressed: () => _playlistSheet(context, state, episode, seconds: topic.seconds, label: topic.title)),
+          IconButton(constraints: compact, padding: EdgeInsets.zero, iconSize: 21, tooltip: 'Añadir sección a una lista', icon: const Icon(Icons.add_circle_outline), onPressed: () => _playlistSheet(context, state, episode, seconds: topic.seconds, label: topic.title)),
         ]),
       ])),
+    ));
+  }
+}
+
+class _SearchPartListTile extends StatelessWidget {
+  const _SearchPartListTile({required this.hit});
+  final _SearchPartHit hit;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final episode = hit.episode;
+    final topic = hit.topic;
+    return Card(child: ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: episode.imageUrl.isEmpty
+          ? const SizedBox(width: 54, height: 54, child: ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts)))
+          : Image.network(episode.imageUrl, width: 54, height: 54, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 54, height: 54, child: Icon(Icons.podcasts))),
+      ),
+      title: Text(topic.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text('Ep. ${episode.number}${episode.part} · ${clock(topic.seconds)}'),
+      onTap: () => context.read<AudioController>().playTopic(episode, topic),
+      trailing: Wrap(spacing: 0, children: [
+        IconButton(tooltip: 'Reproducir sección', onPressed: () => context.read<AudioController>().playTopic(episode, topic), icon: const Icon(Icons.play_circle_fill)),
+        IconButton(tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
+        IconButton(tooltip: 'Añadir sección a una lista', onPressed: () => _playlistSheet(context, state, episode, seconds: topic.seconds, label: topic.title), icon: const Icon(Icons.add_circle_outline)),
+      ]),
     ));
   }
 }
@@ -180,7 +225,7 @@ class EpisodeDetail extends StatelessWidget {
   @override Widget build(BuildContext context) { final state = context.watch<AppState>(); final notes = state.notes.where((n) => n.episodeId == episode.id).toList();
     return Scaffold(appBar: AppBar(title: Text('Ep. ${episode.number}${episode.part}'), actions: [IconButton(onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)), IconButton(onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add))]), body: ListView(padding: const EdgeInsets.all(16), children: [
       Text(episode.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)), const SizedBox(height: 8), Text(episode.participants.join(' · ')), const SizedBox(height: 16), FilledButton.icon(onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_arrow), label: const Text('Reproducir / continuar')),
-      const SectionTitle('Temas'), if (episode.topics.isEmpty) const Text('No hay temas en este episodio.') else ...episode.topics.map((t) => ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(child: Text(clock(t.seconds), style: const TextStyle(fontSize: 10))), title: Text(t.title), trailing: Row(mainAxisSize: MainAxisSize.min, children: [IconButton(tooltip: 'Añadir parte a lista', icon: const Icon(Icons.playlist_add), onPressed: () => _playlistSheet(context, state, episode, seconds: t.seconds, label: t.title)), const Icon(Icons.play_arrow)]), onTap: () => context.read<AudioController>().play(episode, atSeconds: t.seconds))),
+      const SectionTitle('Temas'), if (episode.topics.isEmpty) const Text('No hay temas en este episodio.') else ...episode.topics.map((t) => ListTile(contentPadding: EdgeInsets.zero, leading: CircleAvatar(child: Text(clock(t.seconds), style: const TextStyle(fontSize: 10))), title: Text(t.title), trailing: Row(mainAxisSize: MainAxisSize.min, children: [IconButton(tooltip: 'Añadir sección a lista', icon: const Icon(Icons.add_circle_outline), onPressed: () => _playlistSheet(context, state, episode, seconds: t.seconds, label: t.title)), const Icon(Icons.play_arrow)]), onTap: () => context.read<AudioController>().playTopic(episode, t))),
       const SectionTitle('Papers y referencias'), if (episode.references.isEmpty) const Text('No constan referencias en el JSON actual.') else ...episode.references.map((r) => ListTile(contentPadding: EdgeInsets.zero, title: Text(r.title.isEmpty ? r.doi : r.title), subtitle: Text([if(r.doi.isNotEmpty) 'DOI: ${r.doi}', r.text].where((e)=>e.isNotEmpty).join('\n')), trailing: r.url.isEmpty ? null : const Icon(Icons.open_in_new), onTap: r.url.isEmpty ? null : () => launchUrl(Uri.parse(r.url)))),
       const SectionTitle('Notas locales'), ...notes.map((n) => ListTile(contentPadding: EdgeInsets.zero, leading: Text(clock(n.seconds)), title: Text(n.text), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => state.removeNote(n.id)))), OutlinedButton.icon(onPressed: () => _noteDialog(context, state, episode), icon: const Icon(Icons.note_add_outlined), label: const Text('Añadir nota en el momento actual')),
       const SectionTitle('Descripción'), SelectableText(episode.description), if (episode.pageUrl.isNotEmpty) TextButton.icon(onPressed: () => launchUrl(Uri.parse(episode.pageUrl)), icon: const Icon(Icons.open_in_new), label: const Text('Abrir página del episodio')),
@@ -192,7 +237,7 @@ class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
   @override Widget build(BuildContext context) { final s = context.watch<AppState>(); final fav = s.episodes.where((e) => s.favorites.contains(e.id)).toList(); final recent = s.history.map(s.byId).whereType<Episode>().toList();
     return DefaultTabController(length: 3, child: Column(children: [const Material(child: TabBar(tabs: [Tab(text:'Favoritos'),Tab(text:'Listas'),Tab(text:'Historial')])), Expanded(child: TabBarView(children: [EpisodeList(items: fav, empty: 'Aún no hay favoritos.'),
-      ListView(padding: const EdgeInsets.all(16), children: [FilledButton.icon(onPressed: () => _createPlaylist(context, s), icon: const Icon(Icons.add), label: const Text('Nueva lista')), ...s.playlists.map((p) => ExpansionTile(title: Text(p.name), subtitle: Text('${p.items.length} elementos'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => s.deletePlaylist(p.id)), children: p.items.map((item) { final e = s.byId(item.episodeId); if (e == null) return const SizedBox.shrink(); return ListTile(title: Text(item.label.isEmpty ? e.title : item.label), subtitle: Text(item.seconds > 0 ? '${e.title} · ${clock(item.seconds)}' : e.title), leading: const Icon(Icons.play_circle_outline), trailing: IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.remove_circle_outline), onPressed: () => s.removePlaylistItem(p.id, item)), onTap: () => context.read<AudioController>().play(e, atSeconds: item.seconds)); }).toList()))]), EpisodeList(items: recent, empty: 'El historial aparecerá al reproducir episodios.')]))]));
+      ListView(padding: const EdgeInsets.all(16), children: [FilledButton.icon(onPressed: () => _createPlaylist(context, s), icon: const Icon(Icons.add), label: const Text('Nueva lista')), ...s.playlists.map((p) => ExpansionTile(title: Text(p.name), subtitle: Text('${p.items.length} elementos'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => s.deletePlaylist(p.id)), children: p.items.map((item) { final e = s.byId(item.episodeId); if (e == null) return const SizedBox.shrink(); return ListTile(title: Text(item.label.isEmpty ? e.title : item.label), subtitle: Text(item.seconds > 0 ? '${e.title} · ${clock(item.seconds)}' : e.title), leading: const Icon(Icons.play_circle_outline), trailing: IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.remove_circle_outline), onPressed: () => s.removePlaylistItem(p.id, item)), onTap: () => context.read<AudioController>().playPlaylist(p, item)); }).toList()))]), EpisodeList(items: recent, empty: 'El historial aparecerá al reproducir episodios.')]))]));
   }
 }
 
@@ -207,23 +252,48 @@ class MiniPlayer extends StatelessWidget {
     final max = (a.duration.inMilliseconds > 0 ? a.duration.inMilliseconds : a.episode!.durationSeconds * 1000).toDouble();
     return Material(color: const Color(0xFF24201C), child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Slider(value: a.position.inMilliseconds.clamp(0, max.toInt()).toDouble(), max: max <= 0 ? 1 : max, onChanged: (v) => a.seek(Duration(milliseconds: v.toInt()))),
-      Padding(padding: const EdgeInsets.fromLTRB(14, 0, 8, 5), child: Row(children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(a.episode!.title, maxLines: 1, overflow: TextOverflow.ellipsis), Text('${clock(a.position.inSeconds)} / ${clock((max / 1000).round())}', style: Theme.of(context).textTheme.labelSmall)])),
-        IconButton(tooltip: 'Volver al inicio', icon: const Icon(Icons.restart_alt), onPressed: a.restart),
-        IconButton(tooltip: 'Atrás 5 segundos', icon: const Icon(Icons.replay_5), onPressed: () => a.skipBy(-5)),
-        IconButton(tooltip: a.playing ? 'Pausar' : 'Reproducir', icon: Icon(a.playing ? Icons.pause_circle_filled : Icons.play_circle_fill), iconSize: 34, onPressed: a.toggle),
-        IconButton(
-          tooltip: 'Adelante 20 segundos',
-          icon: Stack(alignment: Alignment.center, children: [
-            Transform.flip(flipX: true, child: const Icon(Icons.replay, size: 28)),
-            const Text('20', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold)),
+      Padding(padding: const EdgeInsets.fromLTRB(14, 0, 8, 0), child: Row(children: [
+        if (a.randomMode) const Padding(padding: EdgeInsets.only(right: 7), child: Icon(Icons.shuffle, size: 18, color: Color(0xFFD89B52))),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(a.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text([if (a.displaySubtitle.isNotEmpty) a.displaySubtitle, '${clock(a.position.inSeconds)} / ${clock((max / 1000).round())}'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+        ])),
+        PopupMenuButton<int>(
+          tooltip: 'Temporizador de apagado',
+          icon: Stack(clipBehavior: Clip.none, children: [
+            Icon(a.sleepRemaining == null ? Icons.bedtime_outlined : Icons.bedtime, color: a.sleepRemaining == null ? null : const Color(0xFFD89B52)),
+            if (a.sleepRemaining != null) Positioned(right: -7, bottom: -6, child: Text('${a.sleepRemaining!.inMinutes + 1}', style: const TextStyle(fontSize: 8, fontWeight: FontWeight.bold))),
           ]),
-          onPressed: () => a.skipBy(20),
+          onSelected: (minutes) => a.setSleepTimer(minutes == 0 ? null : minutes),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 5, child: Text('Apagar en 5 minutos')),
+            PopupMenuItem(value: 10, child: Text('Apagar en 10 minutos')),
+            PopupMenuItem(value: 15, child: Text('Apagar en 15 minutos')),
+            PopupMenuItem(value: 30, child: Text('Apagar en 30 minutos')),
+            PopupMenuItem(value: 60, child: Text('Apagar en 60 minutos')),
+            PopupMenuDivider(),
+            PopupMenuItem(value: 0, child: Text('Cancelar temporizador')),
+          ],
         ),
-        IconButton(tooltip: 'Siguiente episodio o parte', icon: const Icon(Icons.skip_next), onPressed: a.next),
+      ])),
+      Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 7), child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        IconButton(tooltip: 'Tema anterior o volver al inicio', icon: const Icon(Icons.skip_previous), iconSize: 31, onPressed: a.previous),
+        IconButton(tooltip: 'Volver al inicio', icon: const Icon(Icons.restart_alt), iconSize: 30, onPressed: a.restart),
+        IconButton(tooltip: 'Atrás 5 segundos', icon: const Icon(Icons.replay_5), iconSize: 34, onPressed: () => a.skipBy(-5)),
+        IconButton(tooltip: a.playing ? 'Pausar' : 'Reproducir', icon: Icon(a.playing ? Icons.pause_circle_filled : Icons.play_circle_fill), iconSize: 48, onPressed: a.toggle),
+        IconButton(tooltip: 'Adelante 20 segundos', icon: Stack(alignment: Alignment.center, children: [Transform.flip(flipX: true, child: const Icon(Icons.replay, size: 34)), const Text('20', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold))]), onPressed: () => a.skipBy(20)),
+        IconButton(tooltip: 'Siguiente tema', icon: const Icon(Icons.skip_next), iconSize: 31, onPressed: a.next),
       ])),
     ])));
   }
+}
+
+Future<void> _playRandomTopics(BuildContext context) async {
+  final count = await context.read<AudioController>().playRandomTopics();
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(count == 0
+    ? 'No hay secciones minutadas que se puedan reproducir al azar.'
+    : 'Reproducción aleatoria preparada con $count temas.')));
 }
 class SectionTitle extends StatelessWidget { const SectionTitle(this.text,{super.key}); final String text; @override Widget build(BuildContext c)=>Padding(padding:const EdgeInsets.only(top:28,bottom:8),child:Text(text,style:Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold))); }
 class EmptyState extends StatelessWidget { const EmptyState({super.key,required this.text,required this.action}); final String text; final VoidCallback action; @override Widget build(BuildContext c)=>Center(child:Padding(padding:const EdgeInsets.all(30),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(text,textAlign:TextAlign.center),const SizedBox(height:16),FilledButton(onPressed:action,child:const Text('Reintentar'))]))); }

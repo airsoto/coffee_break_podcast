@@ -1,4 +1,4 @@
-package com.mycompany.podstream
+package com.airsoto.coffeebreak
 
 import io.flutter.embedding.android.FlutterActivity
 
