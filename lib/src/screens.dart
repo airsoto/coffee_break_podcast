@@ -129,12 +129,14 @@ class FilterMenu extends StatelessWidget { const FilterMenu({super.key, required
 class EpisodeTile extends StatelessWidget {
   const EpisodeTile({super.key, required this.episode}); final Episode episode;
   @override Widget build(BuildContext context) { final state = context.watch<AppState>(); final p = state.progress[episode.id] ?? 0;
+    const compact = BoxConstraints.tightFor(width: 36, height: 42);
     return Card(child: InkWell(borderRadius: BorderRadius.circular(12), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EpisodeDetail(episode: episode))), child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
       ClipRRect(borderRadius: BorderRadius.circular(10), child: episode.imageUrl.isEmpty ? const ColoredBox(color: Color(0xFF2C2925), child: SizedBox(width: 68,height: 68,child: Icon(Icons.graphic_eq))) : Image.network(episode.imageUrl, width: 68,height: 68,fit: BoxFit.cover, errorBuilder: (_,__,___) => const SizedBox(width:68,height:68,child:Icon(Icons.podcasts)))),
       const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)), const SizedBox(height: 6), Text([if (episode.published != null) DateFormat('dd/MM/yyyy').format(episode.published!), if (episode.part.isNotEmpty) 'Parte ${episode.part}', clock(episode.durationSeconds)].join(' · '), style: Theme.of(context).textTheme.bodySmall), if (p > 0) Padding(padding: const EdgeInsets.only(top: 8), child: LinearProgressIndicator(value: episode.durationSeconds > 0 ? (p / episode.durationSeconds).clamp(0,1).toDouble() : 0))])),
-      IconButton(tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_circle_fill)),
-      IconButton(tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
-      IconButton(tooltip: 'Añadir a lista', onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add)),
+      IconButton(constraints: compact, padding: EdgeInsets.zero, tooltip: 'Ver temas del episodio', onPressed: () => _showEpisodeTopics(context, episode), icon: const Icon(Icons.info_outline)),
+      IconButton(constraints: compact, padding: EdgeInsets.zero, tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_circle_fill)),
+      IconButton(constraints: compact, padding: EdgeInsets.zero, tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
+      IconButton(constraints: compact, padding: EdgeInsets.zero, tooltip: 'Añadir a lista', onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add)),
     ]))));
   }
 }
@@ -210,9 +212,10 @@ class EpisodeGridCard extends StatelessWidget {
           const Spacer(),
           Text([if (episode.published != null) DateFormat('dd/MM/yy').format(episode.published!), clock(episode.durationSeconds)].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            IconButton(constraints: const BoxConstraints.tightFor(width: 30, height: 34), padding: EdgeInsets.zero, iconSize: 20, tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_circle_fill)),
-            IconButton(constraints: const BoxConstraints.tightFor(width: 30, height: 34), padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
-            IconButton(constraints: const BoxConstraints.tightFor(width: 30, height: 34), padding: EdgeInsets.zero, iconSize: 20, tooltip: 'Añadir a lista', onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add)),
+            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 18, tooltip: 'Ver temas', onPressed: () => _showEpisodeTopics(context, episode), icon: const Icon(Icons.info_outline)),
+            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_circle_fill)),
+            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 18, tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
+            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Añadir a lista', onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add)),
           ]),
         ])),
       ),
@@ -235,9 +238,75 @@ class EpisodeDetail extends StatelessWidget {
 
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
-  @override Widget build(BuildContext context) { final s = context.watch<AppState>(); final fav = s.episodes.where((e) => s.favorites.contains(e.id)).toList(); final recent = s.history.map(s.byId).whereType<Episode>().toList();
-    return DefaultTabController(length: 3, child: Column(children: [const Material(child: TabBar(tabs: [Tab(text:'Favoritos'),Tab(text:'Listas'),Tab(text:'Historial')])), Expanded(child: TabBarView(children: [EpisodeList(items: fav, empty: 'Aún no hay favoritos.'),
-      ListView(padding: const EdgeInsets.all(16), children: [FilledButton.icon(onPressed: () => _createPlaylist(context, s), icon: const Icon(Icons.add), label: const Text('Nueva lista')), ...s.playlists.map((p) => ExpansionTile(title: Text(p.name), subtitle: Text('${p.items.length} elementos'), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => s.deletePlaylist(p.id)), children: p.items.map((item) { final e = s.byId(item.episodeId); if (e == null) return const SizedBox.shrink(); return ListTile(title: Text(item.label.isEmpty ? e.title : item.label), subtitle: Text(item.seconds > 0 ? '${e.title} · ${clock(item.seconds)}' : e.title), leading: const Icon(Icons.play_circle_outline), trailing: IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.remove_circle_outline), onPressed: () => s.removePlaylistItem(p.id, item)), onTap: () => context.read<AudioController>().playPlaylist(p, item)); }).toList()))]), EpisodeList(items: recent, empty: 'El historial aparecerá al reproducir episodios.')]))]));
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final favorites = state.episodes.where((e) => state.favorites.contains(e.id)).toList();
+    final recent = state.history.map(state.byId).whereType<Episode>().toList();
+    return DefaultTabController(
+      length: 3,
+      child: Column(children: [
+        const Material(child: TabBar(tabs: [Tab(text: 'Favoritos'), Tab(text: 'Listas'), Tab(text: 'Historial')])),
+        Expanded(child: TabBarView(children: [
+          EpisodeList(items: favorites, empty: 'Aún no hay favoritos.'),
+          ListView(padding: const EdgeInsets.all(16), children: [
+            FilledButton.icon(onPressed: () => _createPlaylist(context, state), icon: const Icon(Icons.add), label: const Text('Nueva lista')),
+            const SizedBox(height: 8),
+            ...state.playlists.map((playlist) => Card(child: ExpansionTile(
+              title: Text(playlist.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${playlist.items.length} elementos · desliza a la derecha para eliminar'),
+              trailing: IconButton(tooltip: 'Eliminar lista', icon: const Icon(Icons.delete_outline), onPressed: () => _confirmDeletePlaylist(context, state, playlist)),
+              children: [
+                if (playlist.items.isEmpty)
+                  const Padding(padding: EdgeInsets.all(20), child: Text('Esta lista está vacía. Añade fragmentos desde Buscar.'))
+                else
+                  ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.play_arrow)),
+                    title: const Text('Reproducir la lista'),
+                    subtitle: const Text('Comenzar por el primer elemento'),
+                    onTap: () => context.read<AudioController>().playPlaylist(playlist, playlist.items.first),
+                  ),
+                for (var index = 0; index < playlist.items.length; index++)
+                  _PlaylistItemTile(playlist: playlist, item: playlist.items[index], index: index),
+              ],
+            ))),
+          ]),
+          EpisodeList(items: recent, empty: 'El historial aparecerá al reproducir episodios.'),
+        ])),
+      ]),
+    );
+  }
+}
+
+class _PlaylistItemTile extends StatelessWidget {
+  const _PlaylistItemTile({required this.playlist, required this.item, required this.index});
+  final Playlist playlist;
+  final PlaylistItem item;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final episode = state.byId(item.episodeId);
+    if (episode == null) return const SizedBox.shrink();
+    return Dismissible(
+      key: ValueKey('${playlist.id}:${item.episodeId}:${item.seconds}:${item.label}'),
+      direction: DismissDirection.startToEnd,
+      background: Container(
+        color: Theme.of(context).colorScheme.errorContainer,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        child: Row(children: [Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.onErrorContainer), const SizedBox(width: 10), Text('Eliminar de la lista', style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontWeight: FontWeight.w700))]),
+      ),
+      onDismissed: (_) => _removePlaylistItemWithUndo(context, state, playlist, item, index),
+      child: ListTile(
+        title: Text(item.label.isEmpty ? episode.title : item.label),
+        subtitle: Text(item.seconds > 0 ? '${episode.title} · ${clock(item.seconds)}' : episode.title),
+        leading: const Icon(Icons.play_circle_outline),
+        trailing: IconButton(tooltip: 'Quitar de la lista', icon: const Icon(Icons.remove_circle_outline), onPressed: () => _removePlaylistItemWithUndo(context, state, playlist, item, index)),
+        onTap: () => context.read<AudioController>().playPlaylist(playlist, item),
+      ),
+    );
   }
 }
 
@@ -299,18 +368,158 @@ class SectionTitle extends StatelessWidget { const SectionTitle(this.text,{super
 class EmptyState extends StatelessWidget { const EmptyState({super.key,required this.text,required this.action}); final String text; final VoidCallback action; @override Widget build(BuildContext c)=>Center(child:Padding(padding:const EdgeInsets.all(30),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(text,textAlign:TextAlign.center),const SizedBox(height:16),FilledButton(onPressed:action,child:const Text('Reintentar'))]))); }
 
 Future<void> _noteDialog(BuildContext context, AppState s, Episode e) async { final c=TextEditingController(); final a=context.read<AudioController>(); final seconds=a.episode?.id==e.id?a.position.inSeconds:(s.progress[e.id]??0); await showDialog(context:context,builder:(x)=>AlertDialog(title:Text('Nota en ${clock(seconds)}'),content:TextField(controller:c,autofocus:true,maxLines:3,decoration:const InputDecoration(hintText:'Tu nota o tema local')),actions:[TextButton(onPressed:()=>Navigator.pop(x),child:const Text('Cancelar')),FilledButton(onPressed:(){if(c.text.trim().isNotEmpty)s.addNote(e.id,seconds,c.text.trim());Navigator.pop(x);},child:const Text('Guardar'))])); }
-Future<void> _createPlaylist(BuildContext context, AppState s) async { final c=TextEditingController(); await showDialog(context:context,builder:(x)=>AlertDialog(title:const Text('Nueva lista'),content:TextField(controller:c,autofocus:true,decoration:const InputDecoration(labelText:'Nombre')),actions:[TextButton(onPressed:()=>Navigator.pop(x),child:const Text('Cancelar')),FilledButton(onPressed:(){if(c.text.trim().isNotEmpty)s.createPlaylist(c.text.trim());Navigator.pop(x);},child:const Text('Crear'))])); }
-void _playlistSheet(BuildContext context, AppState s, Episode e, {int seconds = 0, String label = ''}) {
-  showModalBottomSheet(context: context, builder: (x) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    ListTile(title: Text(seconds > 0 ? 'Añadir o quitar esta parte' : 'Añadir o quitar el episodio'), subtitle: Text(seconds > 0 ? '${label.isEmpty ? e.title : label} · ${clock(seconds)}' : e.title)),
-    if (s.playlists.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Crea primero una lista en Biblioteca.')),
-    ...s.playlists.map((p) => CheckboxListTile(title: Text(p.name), value: p.items.any((i) => i.episodeId == e.id && i.seconds == seconds), onChanged: (_) => s.togglePlaylist(p.id, e.id, seconds: seconds, label: label))),
-  ])));
+Future<Playlist?> _createPlaylist(BuildContext context, AppState state, {PlaylistItem? initialItem}) async {
+  final controller = TextEditingController();
+  final name = await showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Nueva lista'),
+      content: TextField(controller: controller, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Nombre de la lista')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancelar')),
+        FilledButton(onPressed: () { if (controller.text.trim().isNotEmpty) Navigator.pop(dialog, controller.text.trim()); }, child: const Text('Crear')),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (name == null) return null;
+  final playlist = state.createPlaylist(name, initialItem: initialItem);
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(initialItem == null ? 'Lista “$name” creada.' : 'Fragmento añadido a la nueva lista “$name”.')));
+  return playlist;
+}
+
+Future<void> _playlistSheet(BuildContext context, AppState state, Episode episode, {int seconds = 0, String label = ''}) async {
+  final item = PlaylistItem(episodeId: episode.id, seconds: seconds, label: label);
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) => StatefulBuilder(builder: (context, setModalState) {
+      bool selected(Playlist playlist) => playlist.items.any((saved) => saved.episodeId == episode.id && saved.seconds == seconds);
+      final selectedCount = state.playlists.where(selected).length;
+      return SafeArea(child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .72),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: CircleAvatar(child: Icon(seconds > 0 || label.isNotEmpty ? Icons.segment : Icons.podcasts)),
+            title: Text(seconds > 0 || label.isNotEmpty ? 'Guardar este fragmento' : 'Guardar este episodio'),
+            subtitle: Text(seconds > 0 || label.isNotEmpty ? '${label.isEmpty ? episode.title : label} · ${clock(seconds)}' : episode.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FilledButton.tonalIcon(
+              onPressed: () async {
+                await _createPlaylist(context, state, initialItem: item);
+                if (context.mounted) setModalState(() {});
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Crear una lista y añadirlo'),
+            ),
+          ),
+          const Divider(height: 24),
+          if (state.playlists.isEmpty)
+            const Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 20), child: Text('Todavía no tienes listas. Puedes crear una sin salir de esta ventana.', textAlign: TextAlign.center))
+          else
+            Flexible(child: ListView(
+              shrinkWrap: true,
+              children: state.playlists.map((playlist) => CheckboxListTile(
+                secondary: const Icon(Icons.queue_music),
+                title: Text(playlist.name),
+                subtitle: Text('${playlist.items.length} elementos'),
+                value: selected(playlist),
+                onChanged: (_) {
+                  state.togglePlaylist(playlist.id, episode.id, seconds: seconds, label: label);
+                  setModalState(() {});
+                },
+              )).toList(),
+            )),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(children: [
+              Expanded(child: Text(selectedCount == 0 ? 'No está en ninguna lista' : 'Añadido a $selectedCount ${selectedCount == 1 ? 'lista' : 'listas'}')),
+              FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Listo')),
+            ]),
+          ),
+        ]),
+      ));
+    }),
+  );
 }
 
 Future<void> _createSearchPlaylist(BuildContext context, AppState state, List<_SearchPartHit> results, String query) async {
   final title = TextEditingController(text: query.isEmpty ? 'Resultados de búsqueda' : 'Buscar: $query');
   await showDialog(context: context, builder: (dialog) => AlertDialog(title: const Text('Lista desde resultados'), content: TextField(controller: title, autofocus: true, decoration: const InputDecoration(labelText: 'Nombre de la lista')), actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancelar')), FilledButton(onPressed: () { final items = results.map((hit) => PlaylistItem(episodeId: hit.episode.id, seconds: hit.topic.seconds, label: hit.topic.title)).toList(); state.createPlaylistFromSearch(title.text.trim().isEmpty ? 'Resultados de búsqueda' : title.text.trim(), items); Navigator.pop(dialog); }, child: const Text('Crear'))]));
+}
+
+void _removePlaylistItemWithUndo(BuildContext context, AppState state, Playlist playlist, PlaylistItem item, int index) {
+  state.removePlaylistItem(playlist.id, item);
+  ScaffoldMessenger.of(context).clearSnackBars();
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: const Text('Eliminado de la lista.'),
+    action: SnackBarAction(label: 'Deshacer', onPressed: () => state.addPlaylistItem(playlist.id, item, index: index)),
+  ));
+}
+
+Future<void> _confirmDeletePlaylist(BuildContext context, AppState state, Playlist playlist) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Eliminar lista'),
+      content: Text('¿Quieres eliminar “${playlist.name}”? Los episodios y fragmentos no se borrarán del catálogo.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Eliminar')),
+      ],
+    ),
+  );
+  if (confirmed == true) state.deletePlaylist(playlist.id);
+}
+
+void _showEpisodeTopics(BuildContext context, Episode episode) {
+  final state = context.read<AppState>();
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) => DraggableScrollableSheet(
+      initialChildSize: .68,
+      minChildSize: .4,
+      maxChildSize: .92,
+      expand: false,
+      builder: (context, controller) => Column(children: [
+        ListTile(
+          title: Text('Ep. ${episode.number}${episode.part}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+          subtitle: Text([episode.title, if (episode.published != null) DateFormat('dd/MM/yyyy').format(episode.published!), clock(episode.durationSeconds)].join('\n')),
+          trailing: IconButton(tooltip: 'Añadir episodio a una lista', icon: const Icon(Icons.playlist_add), onPressed: () => _playlistSheet(context, state, episode)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: () { Navigator.pop(sheet); context.read<AudioController>().play(episode); },
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Reproducir episodio'),
+          )),
+        ),
+        const Padding(padding: EdgeInsets.fromLTRB(16, 18, 16, 6), child: Align(alignment: Alignment.centerLeft, child: Text('Partes y temas', style: TextStyle(fontWeight: FontWeight.bold)))),
+        Expanded(child: episode.topics.isEmpty
+          ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Este episodio todavía no tiene partes minutadas.')))
+          : ListView.builder(
+              controller: controller,
+              itemCount: episode.topics.length,
+              itemBuilder: (_, index) {
+                final topic = episode.topics[index];
+                return ListTile(
+                  leading: CircleAvatar(child: Text(clock(topic.seconds), style: const TextStyle(fontSize: 10))),
+                  title: Text(topic.title),
+                  subtitle: const Text('Toca para reproducir desde este tema'),
+                  trailing: IconButton(tooltip: 'Añadir fragmento a listas', icon: const Icon(Icons.add_circle_outline), onPressed: () => _playlistSheet(context, state, episode, seconds: topic.seconds, label: topic.title)),
+                  onTap: () { Navigator.pop(sheet); context.read<AudioController>().playTopic(episode, topic); },
+                );
+              },
+            )),
+      ]),
+    ),
+  );
 }
 
 void _showPodcastInfo(BuildContext context, AppState state) {

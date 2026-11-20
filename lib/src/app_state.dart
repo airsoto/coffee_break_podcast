@@ -38,7 +38,16 @@ class AppState extends ChangeNotifier {
   void addNote(String episodeId, int seconds, String text) { notes.add(LocalNote(id: DateTime.now().microsecondsSinceEpoch.toString(), episodeId: episodeId, seconds: seconds, text: text)); _saveNotes(); }
   void removeNote(String id) { notes.removeWhere((e) => e.id == id); _saveNotes(); }
   void _saveNotes() { _prefs.setString('notes', encodeList(notes.map((e) => e.toJson()))); notifyListeners(); }
-  void createPlaylist(String name) { playlists.add(Playlist(id: DateTime.now().microsecondsSinceEpoch.toString(), name: name, items: [])); _savePlaylists(); }
+  Playlist createPlaylist(String name, {PlaylistItem? initialItem}) {
+    final playlist = Playlist(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: name,
+      items: initialItem == null ? [] : [initialItem],
+    );
+    playlists.add(playlist);
+    _savePlaylists();
+    return playlist;
+  }
   void createPlaylistFromSearch(String name, List<PlaylistItem> items) { playlists.add(Playlist(id: DateTime.now().microsecondsSinceEpoch.toString(), name: name, items: items)); _savePlaylists(); }
   void deletePlaylist(String id) { playlists.removeWhere((e) => e.id == id); _savePlaylists(); }
   void togglePlaylist(String playlistId, String episodeId, {int seconds = 0, String label = ''}) {
@@ -51,6 +60,13 @@ class AppState extends ChangeNotifier {
     final p = playlists.firstWhere((e) => e.id == playlistId);
     final index = p.items.indexWhere((e) => e.episodeId == item.episodeId && e.seconds == item.seconds && e.label == item.label);
     if (index >= 0) { p.items.removeAt(index); _savePlaylists(); }
+  }
+  void addPlaylistItem(String playlistId, PlaylistItem item, {int? index}) {
+    final p = playlists.firstWhere((e) => e.id == playlistId);
+    if (p.items.any((e) => e.episodeId == item.episodeId && e.seconds == item.seconds)) return;
+    final position = index == null ? p.items.length : index.clamp(0, p.items.length);
+    p.items.insert(position, item);
+    _savePlaylists();
   }
   void _savePlaylists() { _prefs.setString('playlists', encodeList(playlists.map((e) => e.toJson()))); notifyListeners(); }
   Episode? byId(String id) { for (final e in episodes) { if (e.id == id) return e; } return null; }
