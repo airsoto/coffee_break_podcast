@@ -242,7 +242,6 @@ class LibraryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final favorites = state.episodes.where((e) => state.favorites.contains(e.id)).toList();
-    final recent = state.history.map(state.byId).whereType<Episode>().toList();
     return DefaultTabController(
       length: 3,
       child: Column(children: [
@@ -271,10 +270,55 @@ class LibraryScreen extends StatelessWidget {
               ],
             ))),
           ]),
-          EpisodeList(items: recent, empty: 'El historial aparecerá al reproducir episodios.'),
+          const _PlayedEpisodesTab(),
         ])),
       ]),
     );
+  }
+}
+
+
+class _PlayedEpisodesTab extends StatefulWidget {
+  const _PlayedEpisodesTab();
+  @override
+  State<_PlayedEpisodesTab> createState() => _PlayedEpisodesTabState();
+}
+
+class _PlayedEpisodesTabState extends State<_PlayedEpisodesTab> {
+  bool completedOnly = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final ids = completedOnly ? state.completedEpisodes : state.playedEpisodes;
+    final episodes = state.episodes.where((episode) => ids.contains(episode.id)).toList();
+    episodes.sort((a, b) {
+      final ai = state.history.indexOf(a.id);
+      final bi = state.history.indexOf(b.id);
+      if (ai == -1 && bi == -1) return 0;
+      if (ai == -1) return 1;
+      if (bi == -1) return -1;
+      return ai.compareTo(bi);
+    });
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Reproducidos'), icon: Icon(Icons.history)),
+            ButtonSegment(value: true, label: Text('Completados'), icon: Icon(Icons.check_circle_outline)),
+          ],
+          selected: {completedOnly},
+          onSelectionChanged: (choice) => setState(() => completedOnly = choice.first),
+        ),
+      ),
+      Expanded(child: EpisodeList(
+        items: episodes,
+        empty: completedOnly
+            ? 'Aún no has terminado ningún episodio.'
+            : 'Los episodios aparecerán aquí al comenzar a reproducirlos.',
+      )),
+    ]);
   }
 }
 
@@ -324,8 +368,14 @@ class MiniPlayer extends StatelessWidget {
       Padding(padding: const EdgeInsets.fromLTRB(14, 0, 8, 0), child: Row(children: [
         if (a.randomMode) const Padding(padding: EdgeInsets.only(right: 7), child: Icon(Icons.shuffle, size: 18, color: Color(0xFFD89B52))),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(a.displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text([if (a.displaySubtitle.isNotEmpty) a.displaySubtitle, '${clock(a.position.inSeconds)} / ${clock((max / 1000).round())}'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 112),
+            child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.displayTitle, softWrap: true, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text([if (a.displaySubtitle.isNotEmpty) a.displaySubtitle, '${clock(a.position.inSeconds)} / ${clock((max / 1000).round())}'].join(' · '),
+                softWrap: true, style: Theme.of(context).textTheme.labelSmall),
+            ])),
+          ),
         ])),
         PopupMenuButton<int>(
           tooltip: 'Temporizador de apagado',
@@ -386,6 +436,58 @@ Future<Playlist?> _createPlaylist(BuildContext context, AppState state, {Playlis
   final playlist = state.createPlaylist(name, initialItem: initialItem);
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(initialItem == null ? 'Lista “$name” creada.' : 'Fragmento añadido a la nueva lista “$name”.')));
   return playlist;
+}
+
+
+Future<bool> _addEpisodeSelectionToPlaylist(
+  BuildContext context,
+  AppState state,
+  List<Episode> episodes,
+) async {
+  if (episodes.isEmpty) return false;
+  final selectedList = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(child: ListView(
+      shrinkWrap: true,
+      children: [
+        ListTile(
+          title: Text('Añadir ${episodes.length} episodios'),
+          subtitle: const Text('Elige una lista de reproducción o crea otra.'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.add_circle_outline),
+          title: const Text('Crear una lista nueva'),
+          onTap: () => Navigator.pop(sheet, '__new__'),
+        ),
+        ...state.playlists.map((playlist) => ListTile(
+          leading: const Icon(Icons.queue_music),
+          title: Text(playlist.name),
+          subtitle: Text('${playlist.items.length} elementos'),
+          onTap: () => Navigator.pop(sheet, playlist.id),
+        )),
+      ],
+    )),
+  );
+  if (!context.mounted || selectedList == null) return false;
+  Playlist? target;
+  if (selectedList == '__new__') {
+    target = await _createPlaylist(context, state);
+  } else {
+    for (final playlist in state.playlists) {
+      if (playlist.id == selectedList) target = playlist;
+    }
+  }
+  if (!context.mounted || target == null) return false;
+  final added = state.addPlaylistItems(
+    target.id,
+    episodes.map((episode) => PlaylistItem(episodeId: episode.id)),
+  );
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text('${added} episodios añadidos a “${target.name}”.${added < episodes.length ? ' Los repetidos no se duplicaron.' : ''}'),
+  ));
+  return true;
 }
 
 Future<void> _playlistSheet(BuildContext context, AppState state, Episode episode, {int seconds = 0, String label = ''}) async {
