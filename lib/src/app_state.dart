@@ -18,7 +18,7 @@ class AppState extends ChangeNotifier {
   bool loading = true, fromCache = false;
   String? error;
   DateTime? updatedAt;
-  Future<void> initialize() async {
+  Future<void> initialize({bool loadCatalog = true}) async {
     _prefs = await SharedPreferences.getInstance();
     favorites = (_prefs.getStringList('favorites') ?? []).toSet();
     history = _prefs.getStringList('history') ?? [];
@@ -27,7 +27,12 @@ class AppState extends ChangeNotifier {
     try { progress = Map<String, dynamic>.from(jsonDecode(_prefs.getString('progress') ?? '{}')).map((k, v) => MapEntry(k, (v as num).toInt())); } catch (_) {}
     playlists = _decode('playlists').map(Playlist.fromJson).toList();
     notes = _decode('notes').map(LocalNote.fromJson).toList();
-    await refresh();
+    if (loadCatalog) {
+      await refresh();
+    } else {
+      loading = false;
+      notifyListeners();
+    }
   }
   List<Map<String, dynamic>> _decode(String key) { try { return (jsonDecode(_prefs.getString(key) ?? '[]') as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(); } catch (_) { return []; } }
   Future<void> refresh({bool manual = false}) async {
