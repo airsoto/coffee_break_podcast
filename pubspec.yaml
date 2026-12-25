@@ -51,7 +51,7 @@ dependencies:
   percent_indicator: 4.2.2
   provider: 6.1.5
   just_audio: ^0.9.42
-  just_audio_background: ^0.0.1-beta.17
+  audio_service: ^0.18.18
   http: ^1.4.0
   shared_preferences: 2.5.3
   shared_preferences_android: 2.4.10
