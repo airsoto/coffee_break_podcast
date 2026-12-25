@@ -1,34 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:provider/provider.dart';
 import 'src/app_state.dart';
 import 'src/audio_controller.dart';
+import 'src/background_audio_handler.dart';
 import 'src/screens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'com.airsoto.coffeebreak.audio',
-    androidNotificationChannelName: 'Reproducción de Coffee Break',
-    androidNotificationOngoing: true,
-    androidStopForegroundOnPause: false,
-    fastForwardInterval: const Duration(seconds: 20),
-    rewindInterval: const Duration(seconds: 5),
+  final handler = await AudioService.init(
+    builder: () => CoffeeBackgroundAudioHandler(),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'com.airsoto.coffeebreak.audio',
+      androidNotificationChannelName: 'Reproducción de Coffee Break',
+      androidNotificationOngoing: true,
+      androidStopForegroundOnPause: false,
+      fastForwardInterval: Duration(seconds: 20),
+      rewindInterval: Duration(seconds: 5),
+    ),
   );
   final state = AppState();
   await state.initialize();
-  runApp(CoffeeBreakApp(state: state));
+  runApp(CoffeeBreakApp(state: state, handler: handler));
 }
 
 class CoffeeBreakApp extends StatelessWidget {
-  const CoffeeBreakApp({super.key, required this.state});
+  const CoffeeBreakApp({super.key, required this.state, required this.handler});
   final AppState state;
+  final CoffeeBackgroundAudioHandler handler;
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: state),
-      ChangeNotifierProvider(create: (_) => AudioController(state)),
+      ChangeNotifierProvider(create: (_) => AudioController(state, handler.player)),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
