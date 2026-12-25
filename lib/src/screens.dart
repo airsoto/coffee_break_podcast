@@ -380,28 +380,102 @@ class _SearchPartListTile extends StatelessWidget {
   }
 }
 
+
 class EpisodeGridCard extends StatelessWidget {
-  const EpisodeGridCard({super.key, required this.episode});
+  const EpisodeGridCard({
+    super.key,
+    required this.episode,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelected,
+  });
+
   final Episode episode;
-  @override Widget build(BuildContext context) {
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelected;
+
+  @override
+  Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final played = state.playedEpisodes.contains(episode.id);
+    final completed = state.completedEpisodes.contains(episode.id);
+    const buttonSize = BoxConstraints(minWidth: 44, minHeight: 44);
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EpisodeDetail(episode: episode))),
-        child: Padding(padding: const EdgeInsets.all(6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          AspectRatio(aspectRatio: 1.18, child: ClipRRect(borderRadius: BorderRadius.circular(7), child: episode.imageUrl.isEmpty ? const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts)) : Image.network(episode.imageUrl, fit: BoxFit.cover, errorBuilder: (_,__,___) => const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts))))),
-          const SizedBox(height: 5),
-          Text(episode.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.12)),
-          const Spacer(),
-          Text([if (episode.published != null) DateFormat('dd/MM/yy').format(episode.published!), clock(episode.durationSeconds)].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 18, tooltip: 'Ver temas', onPressed: () => _showEpisodeTopics(context, episode), icon: const Icon(Icons.info_outline)),
-            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode), icon: const Icon(Icons.play_circle_fill)),
-            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 18, tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id), icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
-            IconButton(constraints: const BoxConstraints.tightFor(width: 26, height: 32), padding: EdgeInsets.zero, iconSize: 19, tooltip: 'Añadir a lista', onPressed: () => _playlistSheet(context, state, episode), icon: const Icon(Icons.playlist_add)),
+        onTap: selectionMode
+            ? onToggleSelected
+            : () => Navigator.push(context, MaterialPageRoute(builder: (_) => EpisodeDetail(episode: episode))),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Stack(children: [
+              AspectRatio(
+                aspectRatio: 1.65,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: episode.imageUrl.isEmpty
+                      ? const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts))
+                      : Image.network(episode.imageUrl, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF2C2925), child: Icon(Icons.podcasts))),
+                ),
+              ),
+              if (selectionMode)
+                Positioned(top: 2, right: 2, child: ColoredBox(
+                  color: const Color(0xBB151311),
+                  child: Checkbox(value: selected, onChanged: (_) => onToggleSelected?.call()),
+                ))
+              else
+                Positioned(top: 2, right: 2, child: Material(
+                  color: const Color(0xCC151311),
+                  borderRadius: BorderRadius.circular(24),
+                  child: IconButton(
+                    tooltip: 'Añadir a lista',
+                    constraints: buttonSize,
+                    onPressed: () => _playlistSheet(context, state, episode),
+                    icon: const Icon(Icons.playlist_add, size: 25),
+                  ),
+                )),
+            ]),
+            const SizedBox(height: 8),
+            Expanded(child: SingleChildScrollView(
+              child: Text(
+                episode.title,
+                softWrap: true,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+              ),
+            )),
+            const SizedBox(height: 4),
+            Row(children: [
+              if (played) Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(completed ? Icons.check_circle : Icons.history, size: 16,
+                  color: completed ? const Color(0xFF83CBAF) : const Color(0xFFD89B52)),
+              ),
+              Expanded(child: Text(
+                [if (episode.published != null) DateFormat('dd/MM/yy').format(episode.published!), clock(episode.durationSeconds)].join(' · '),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall,
+              )),
+            ]),
+            if (!selectionMode) Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                IconButton(constraints: buttonSize, padding: EdgeInsets.zero, iconSize: 26,
+                  tooltip: 'Información y capítulos', onPressed: () => _showEpisodeTopics(context, episode),
+                  icon: const Icon(Icons.info_outline)),
+                IconButton(constraints: buttonSize, padding: EdgeInsets.zero, iconSize: 29,
+                  tooltip: 'Reproducir', onPressed: () => context.read<AudioController>().play(episode),
+                  icon: const Icon(Icons.play_circle_fill)),
+                IconButton(constraints: buttonSize, padding: EdgeInsets.zero, iconSize: 26,
+                  tooltip: 'Favorito', onPressed: () => state.toggleFavorite(episode.id),
+                  icon: Icon(state.favorites.contains(episode.id) ? Icons.favorite : Icons.favorite_border)),
+              ],
+            ),
           ]),
-        ])),
+        ),
       ),
     );
   }
