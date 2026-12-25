@@ -31,8 +31,20 @@ class AudioController extends ChangeNotifier {
     _positionSub = player.positionStream.listen((value) {
       position = value;
       final current = section;
-      if (episode != null && value.inSeconds % 5 == 0) {
-        state.setProgress(episode!.id, (current?.startSeconds ?? 0) + value.inSeconds);
+      final playingEpisode = episode;
+      if (playingEpisode != null) {
+        final absoluteSeconds = (current?.startSeconds ?? 0) + value.inSeconds;
+        if (value.inSeconds % 5 == 0) {
+          state.setProgress(playingEpisode.id, absoluteSeconds);
+        }
+        // Only mark the entire episode as completed near its actual end.
+        final lastSection = current == null ||
+            current.endSeconds >= playingEpisode.durationSeconds;
+        if (playingEpisode.durationSeconds > 0 &&
+            lastSection &&
+            absoluteSeconds >= playingEpisode.durationSeconds * .98) {
+          state.markCompleted(playingEpisode.id);
+        }
       }
       notifyListeners();
     });
@@ -63,10 +75,13 @@ class AudioController extends ChangeNotifier {
   bool get playing => player.playing;
   bool get hasNext => player.hasNext;
   bool get hasPrevious => player.hasPrevious;
-  String get displayTitle => section?.title ?? episode?.title ?? '';
+  String get displayTitle => episode?.title ?? '';
   String get displaySubtitle {
     final item = section;
-    return item == null ? '' : 'Ep. ${item.episode.number}${item.episode.part}';
+    if (item == null) return episode == null ? '' : 'Ep. ${episode!.number}${episode!.part}';
+    return item.isTopic
+        ? 'Tema: ${item.title} · Ep. ${item.episode.number}${item.episode.part}'
+        : 'Ep. ${item.episode.number}${item.episode.part}';
   }
 
   Duration? get sleepRemaining {
@@ -181,7 +196,7 @@ class AudioController extends ChangeNotifier {
   AudioSource _sourceForSection(PlaybackSection item) {
     final media = _mediaItem(
       item.episode,
-      item.title,
+      item.isTopic ? '${item.episode.title} · ${item.title}' : item.episode.title,
       idSuffix: '${item.startSeconds}-${item.endSeconds}',
       duration: Duration(seconds: item.durationSeconds),
     );
