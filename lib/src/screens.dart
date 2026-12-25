@@ -27,41 +27,158 @@ class EpisodesScreen extends StatefulWidget {
   @override State<EpisodesScreen> createState() => _EpisodesScreenState();
 }
 
+
 class _EpisodesScreenState extends State<EpisodesScreen> {
   bool gridView = true;
-  @override Widget build(BuildContext context) {
+  bool selecting = false;
+  String playedFilter = 'Todos';
+  final Set<String> selectedIds = {};
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (!selectedIds.add(id)) selectedIds.remove(id);
+    });
+  }
+
+  Future<void> _saveSelection(AppState state) async {
+    final episodes = state.episodes.where((item) => selectedIds.contains(item.id)).toList();
+    if (episodes.isEmpty) return;
+    final saved = await _addEpisodeSelectionToPlaylist(context, state, episodes);
+    if (saved && mounted) {
+      setState(() {
+        selectedIds.clear();
+        selecting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    if (state.loading && state.episodes.isEmpty) return const Center(child: CircularProgressIndicator());
-    if (state.error != null && state.episodes.isEmpty) return EmptyState(text: state.error!, action: () => state.refresh(manual: true));
-    return RefreshIndicator(onRefresh: () => state.refresh(manual: true), child: CustomScrollView(slivers: [
-      SliverAppBar(
-        pinned: true,
-        expandedHeight: 168,
-        title: const Text('Coffee Break'),
-        actions: [
-          IconButton(tooltip: 'Reproducir temas al azar', icon: const Icon(Icons.shuffle), onPressed: () => _playRandomTopics(context)),
-          IconButton(tooltip: gridView ? 'Ver como lista' : 'Ver en 3 columnas', icon: Icon(gridView ? Icons.view_list : Icons.grid_view), onPressed: () => setState(() => gridView = !gridView)),
-          IconButton(tooltip: 'Información del podcast', icon: const Icon(Icons.info_outline), onPressed: () => _showPodcastInfo(context, state)),
-        ],
-        flexibleSpace: FlexibleSpaceBar(background: Stack(fit: StackFit.expand, children: [
-          Image.asset('assets/images/coffee_break_star_banner.png', fit: BoxFit.cover, alignment: Alignment.centerRight),
-          const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x55000000), Color(0xDD09090D)]))),
-          Positioned(left: 16, right: 16, bottom: 18, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Señal y Ruido Podcast', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 3),
-            Text('${state.episodes.length} episodios${state.fromCache ? ' · sin conexión' : ''}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70)),
+    if (state.loading && state.episodes.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (state.error != null && state.episodes.isEmpty) {
+      return EmptyState(text: state.error!, action: () => state.refresh(manual: true));
+    }
+    final visible = state.episodes.where((item) {
+      if (playedFilter == 'Reproducidos') return state.playedEpisodes.contains(item.id);
+      if (playedFilter == 'No reproducidos') return !state.playedEpisodes.contains(item.id);
+      if (playedFilter == 'Completados') return state.completedEpisodes.contains(item.id);
+      return true;
+    }).toList();
+
+    return RefreshIndicator(
+      onRefresh: () => state.refresh(manual: true),
+      child: CustomScrollView(slivers: [
+        SliverAppBar(
+          pinned: true,
+          expandedHeight: 168,
+          title: const Text('Coffee Break'),
+          actions: [
+            IconButton(
+              tooltip: selecting ? 'Salir de la selección' : 'Seleccionar varios episodios',
+              icon: Icon(selecting ? Icons.close : Icons.checklist),
+              onPressed: () => setState(() {
+                selecting = !selecting;
+                selectedIds.clear();
+              }),
+            ),
+            IconButton(tooltip: 'Temas al azar', icon: const Icon(Icons.shuffle), onPressed: () => _playRandomTopics(context)),
+            IconButton(tooltip: gridView ? 'Ver como lista' : 'Ver en recuadros', icon: Icon(gridView ? Icons.view_list : Icons.grid_view), onPressed: () => setState(() => gridView = !gridView)),
+            IconButton(tooltip: 'Información del podcast', icon: const Icon(Icons.info_outline), onPressed: () => _showPodcastInfo(context, state)),
+          ],
+          flexibleSpace: FlexibleSpaceBar(background: Stack(fit: StackFit.expand, children: [
+            Image.asset('assets/images/coffee_break_star_banner.png', fit: BoxFit.cover, alignment: Alignment.centerRight),
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x55000000), Color(0xDD09090D)]))),
+            Positioned(left: 16, right: 16, bottom: 18, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Señal y Ruido Podcast', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text('${state.episodes.length} episodios${state.fromCache ? ' · sin conexión' : ''}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70)),
+            ])),
           ])),
-        ])),
-      ),
-      if (gridView)
-        SliverPadding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 20), sliver: SliverGrid.builder(
-          itemCount: state.episodes.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 6, mainAxisSpacing: 6, childAspectRatio: .68),
-          itemBuilder: (_, i) => EpisodeGridCard(episode: state.episodes[i]),
-        ))
-      else
-        SliverPadding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 20), sliver: SliverList.builder(itemCount: state.episodes.length, itemBuilder: (_, i) => EpisodeTile(episode: state.episodes[i]))),
-    ]));
+        ),
+        SliverToBoxAdapter(child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+          child: Column(children: [
+            Row(children: [
+              const Text('Mostrar: '),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+                isExpanded: true,
+                value: playedFilter,
+                items: const ['Todos', 'Reproducidos', 'No reproducidos', 'Completados']
+                    .map((value) => DropdownMenuItem(value: value, child: Text(value)))
+                    .toList(),
+                onChanged: (value) => setState(() => playedFilter = value ?? 'Todos'),
+              ))),
+              const SizedBox(width: 10),
+              Text('${visible.length}', style: Theme.of(context).textTheme.labelMedium),
+            ]),
+            if (selecting) Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Expanded(child: Text('${selectedIds.length} seleccionados', style: const TextStyle(fontWeight: FontWeight.w700))),
+                TextButton(
+                  onPressed: () => setState(() {
+                    final allSelected = visible.isNotEmpty && visible.every((item) => selectedIds.contains(item.id));
+                    if (allSelected) {
+                      for (final item in visible) { selectedIds.remove(item.id); }
+                    } else {
+                      selectedIds.addAll(visible.map((item) => item.id));
+                    }
+                  }),
+                  child: Text(visible.isNotEmpty && visible.every((item) => selectedIds.contains(item.id)) ? 'Ninguno' : 'Todos'),
+                ),
+                FilledButton.icon(
+                  onPressed: selectedIds.isEmpty ? null : () => _saveSelection(state),
+                  icon: const Icon(Icons.playlist_add),
+                  label: const Text('A lista'),
+                ),
+              ]),
+            ),
+          ]),
+        )),
+        if (visible.isEmpty)
+          const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('No hay episodios para este filtro.')))
+        else if (gridView)
+          SliverLayoutBuilder(builder: (context, constraints) {
+            final width = constraints.crossAxisExtent;
+            final columns = width < 360 ? 1 : (width < 900 ? 2 : 3);
+            return SliverPadding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+              sliver: SliverGrid.builder(
+                itemCount: visible.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                  mainAxisExtent: columns == 1 ? 390 : (columns == 2 ? 340 : 420),
+                ),
+                itemBuilder: (_, i) => EpisodeGridCard(
+                  episode: visible[i],
+                  selectionMode: selecting,
+                  selected: selectedIds.contains(visible[i].id),
+                  onToggleSelected: () => _toggleSelection(visible[i].id),
+                ),
+              ),
+            );
+          })
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+            sliver: SliverList.builder(
+              itemCount: visible.length,
+              itemBuilder: (_, i) => EpisodeTile(
+                episode: visible[i],
+                selectionMode: selecting,
+                selected: selectedIds.contains(visible[i].id),
+                onToggleSelected: () => _toggleSelection(visible[i].id),
+              ),
+            ),
+          ),
+      ]),
+    );
   }
 }
 
