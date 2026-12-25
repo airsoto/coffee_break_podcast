@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 
 import 'app_state.dart';
 import 'models.dart';
@@ -27,7 +27,7 @@ class PlaybackSection {
 }
 
 class AudioController extends ChangeNotifier {
-  AudioController(this.state) {
+  AudioController(this.state, this.player) {
     _positionSub = player.positionStream.listen((value) {
       position = value;
       final current = section;
@@ -57,7 +57,7 @@ class AudioController extends ChangeNotifier {
   }
 
   final AppState state;
-  final AudioPlayer player = AudioPlayer();
+  final AudioPlayer player;
   Episode? episode;
   PlaybackSection? section;
   Duration position = Duration.zero;
