@@ -13,6 +13,8 @@ Future<void> main() async {
     androidNotificationChannelName: 'Reproducción de Coffee Break',
     androidNotificationOngoing: true,
     androidStopForegroundOnPause: false,
+    fastForwardInterval: const Duration(seconds: 20),
+    rewindInterval: const Duration(seconds: 5),
   );
   final state = AppState();
   await state.initialize();
