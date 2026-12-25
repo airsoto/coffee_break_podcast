@@ -23,7 +23,9 @@ workflows:
       - name: Instalar dependencias Flutter
         script: flutter pub get
       - name: Comprobar código
-        script: flutter analyze lib/main.dart lib/src test
+        # Flutter >=3.47 reports Flutter Material/Cupertino API migrations as informational deprecations.
+        # Display info-level diagnostics, but fail for warnings and errors.
+        script: flutter analyze --no-fatal-infos lib/main.dart lib/src test
       - name: Ejecutar pruebas
         script: flutter test
       - name: Compilar para simulador iOS
