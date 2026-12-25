@@ -13,6 +13,8 @@ class AppState extends ChangeNotifier {
   List<LocalNote> notes = [];
   Map<String, int> progress = {};
   List<String> history = [];
+  Set<String> playedEpisodes = {};
+  Set<String> completedEpisodes = {};
   bool loading = true, fromCache = false;
   String? error;
   DateTime? updatedAt;
@@ -20,6 +22,8 @@ class AppState extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     favorites = (_prefs.getStringList('favorites') ?? []).toSet();
     history = _prefs.getStringList('history') ?? [];
+    playedEpisodes = {...?_prefs.getStringList('playedEpisodes'), ...history};
+    completedEpisodes = (_prefs.getStringList('completedEpisodes') ?? []).toSet();
     try { progress = Map<String, dynamic>.from(jsonDecode(_prefs.getString('progress') ?? '{}')).map((k, v) => MapEntry(k, (v as num).toInt())); } catch (_) {}
     playlists = _decode('playlists').map(Playlist.fromJson).toList();
     notes = _decode('notes').map(LocalNote.fromJson).toList();
@@ -34,7 +38,23 @@ class AppState extends ChangeNotifier {
   }
   void toggleFavorite(String id) { favorites.contains(id) ? favorites.remove(id) : favorites.add(id); _prefs.setStringList('favorites', favorites.toList()); notifyListeners(); }
   void setProgress(String id, int seconds) { progress[id] = seconds; _prefs.setString('progress', jsonEncode(progress)); }
-  void recordPlayed(String id) { history.remove(id); history.insert(0, id); if (history.length > 100) history.removeRange(100, history.length); _prefs.setStringList('history', history); notifyListeners(); }
+  void recordPlayed(String id) {
+    if (playedEpisodes.add(id)) {
+      _prefs.setStringList('playedEpisodes', playedEpisodes.toList());
+    }
+    history.remove(id);
+    history.insert(0, id);
+    if (history.length > 100) history.removeRange(100, history.length);
+    _prefs.setStringList('history', history);
+    notifyListeners();
+  }
+
+  void markCompleted(String id) {
+    if (completedEpisodes.add(id)) {
+      _prefs.setStringList('completedEpisodes', completedEpisodes.toList());
+      notifyListeners();
+    }
+  }
   void addNote(String episodeId, int seconds, String text) { notes.add(LocalNote(id: DateTime.now().microsecondsSinceEpoch.toString(), episodeId: episodeId, seconds: seconds, text: text)); _saveNotes(); }
   void removeNote(String id) { notes.removeWhere((e) => e.id == id); _saveNotes(); }
   void _saveNotes() { _prefs.setString('notes', encodeList(notes.map((e) => e.toJson()))); notifyListeners(); }
@@ -67,6 +87,21 @@ class AppState extends ChangeNotifier {
     final position = index == null ? p.items.length : index.clamp(0, p.items.length);
     p.items.insert(position, item);
     _savePlaylists();
+  }
+  int addPlaylistItems(String playlistId, Iterable<PlaylistItem> items) {
+    final playlist = playlists.firstWhere((item) => item.id == playlistId);
+    var added = 0;
+    for (final item in items) {
+      final alreadySaved = playlist.items.any(
+        (saved) => saved.episodeId == item.episodeId && saved.seconds == item.seconds,
+      );
+      if (!alreadySaved) {
+        playlist.items.add(item);
+        added++;
+      }
+    }
+    if (added > 0) _savePlaylists();
+    return added;
   }
   void _savePlaylists() { _prefs.setString('playlists', encodeList(playlists.map((e) => e.toJson()))); notifyListeners(); }
   Episode? byId(String id) { for (final e in episodes) { if (e.id == id) return e; } return null; }
