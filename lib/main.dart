@@ -14,7 +14,10 @@ Future<void> main() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.airsoto.coffeebreak.audio',
       androidNotificationChannelName: 'Reproducción de Coffee Break',
-      androidNotificationOngoing: true,
+      // Una notificación permanente requiere detener el servicio en pausa.
+      // Mantener la sesión de audio sin detener el primer plano es incompatible
+      // con androidNotificationOngoing=true en audio_service 0.18.19.
+      androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,
       fastForwardInterval: Duration(seconds: 20),
       rewindInterval: Duration(seconds: 5),
